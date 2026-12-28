@@ -1,0 +1,186 @@
+[
+  {
+    "id": "lee_torus",
+    "name": "Csaszar Torus (Lee Realization)",
+    "V": 7,
+    "E": 21,
+    "F": 14,
+    "genus": 1,
+    "chi": 0,
+    "tight": true,
+    "cellsTotal": 342,
+    "bbox_mm": [
+      80.0,
+      80.0,
+      80.0
+    ],
+    "wireframe_triangles": 3584,
+    "files": {
+      "solid_stl": "solid/lee_torus_80mm.stl",
+      "wireframe_stl": "wireframe/lee_torus_wireframe_80mm.stl",
+      "obj": "obj/lee_torus.obj",
+      "json": "json/lee_torus.json"
+    }
+  },
+  {
+    "id": "dimer_stacked_tight",
+    "name": "Two-Torus Plumbing, One Mirrored (Tight, alpha=0.3)",
+    "V": 11,
+    "E": 39,
+    "F": 26,
+    "genus": 2,
+    "chi": -2,
+    "tight": true,
+    "cellsTotal": 1336,
+    "bbox_mm": [
+      80.0,
+      80.0,
+      80.0
+    ],
+    "wireframe_triangles": 6016,
+    "files": {
+      "solid_stl": "solid/dimer_stacked_tight_80mm.stl",
+      "wireframe_stl": "wireframe/dimer_stacked_tight_wireframe_80mm.stl",
+      "obj": "obj/dimer_stacked_tight.obj",
+      "json": "json/dimer_stacked_tight.json"
+    }
+  },
+  {
+    "id": "dimer_unsqueezed_nontight",
+    "name": "Two-Torus Plumbing, One Mirrored (Unsqueezed Comparison, alpha=0)",
+    "V": 11,
+    "E": 39,
+    "F": 26,
+    "genus": 2,
+    "chi": -2,
+    "tight": false,
+    "cellsTotal": 1326,
+    "bbox_mm": [
+      52.03,
+      80.0,
+      48.84
+    ],
+    "wireframe_triangles": 6016,
+    "files": {
+      "solid_stl": "solid/dimer_unsqueezed_nontight_80mm.stl",
+      "wireframe_stl": "wireframe/dimer_unsqueezed_nontight_wireframe_80mm.stl",
+      "obj": "obj/dimer_unsqueezed_nontight.obj",
+      "json": "json/dimer_unsqueezed_nontight.json"
+    }
+  },
+  {
+    "id": "trimer_mirrored_tight",
+    "name": "Three-Torus Cycle, One Mirrored (Tight)",
+    "V": 12,
+    "E": 54,
+    "F": 36,
+    "genus": 4,
+    "chi": -6,
+    "tight": true,
+    "cellsTotal": 2604,
+    "bbox_mm": [
+      57.01,
+      80.0,
+      62.07
+    ],
+    "wireframe_triangles": 7296,
+    "files": {
+      "solid_stl": "solid/trimer_mirrored_tight_80mm.stl",
+      "wireframe_stl": "wireframe/trimer_mirrored_tight_wireframe_80mm.stl",
+      "obj": "obj/trimer_mirrored_tight.obj",
+      "json": "json/trimer_mirrored_tight.json"
+    }
+  },
+  {
+    "id": "trimer_onechirality_tight",
+    "name": "Three-Torus Cycle, One Chirality (Tight)",
+    "V": 12,
+    "E": 54,
+    "F": 36,
+    "genus": 4,
+    "chi": -6,
+    "tight": true,
+    "cellsTotal": 2604,
+    "bbox_mm": [
+      73.09,
+      56.3,
+      80.0
+    ],
+    "wireframe_triangles": 7296,
+    "files": {
+      "solid_stl": "solid/trimer_onechirality_tight_80mm.stl",
+      "wireframe_stl": "wireframe/trimer_onechirality_tight_wireframe_80mm.stl",
+      "obj": "obj/trimer_onechirality_tight.obj",
+      "json": "json/trimer_onechirality_tight.json"
+    }
+  },
+  {
+    "id": "trimer_onechirality_nontight",
+    "name": "Three-Torus Cycle, One Chirality (Non-Tight)",
+    "V": 12,
+    "E": 54,
+    "F": 36,
+    "genus": 4,
+    "chi": -6,
+    "tight": false,
+    "cellsTotal": 2606,
+    "bbox_mm": [
+      80.0,
+      39.12,
+      53.63
+    ],
+    "wireframe_triangles": 7296,
+    "files": {
+      "solid_stl": "solid/trimer_onechirality_nontight_80mm.stl",
+      "wireframe_stl": "wireframe/trimer_onechirality_nontight_wireframe_80mm.stl",
+      "obj": "obj/trimer_onechirality_nontight.obj",
+      "json": "json/trimer_onechirality_nontight.json"
+    }
+  },
+  {
+    "id": "diamond_tight",
+    "name": "Diamond Plumbing, 15-Vertex Genus-5 (Tight)",
+    "V": 15,
+    "E": 69,
+    "F": 46,
+    "genus": 5,
+    "chi": -8,
+    "tight": true,
+    "cellsTotal": 4384,
+    "bbox_mm": [
+      80.0,
+      52.5,
+      73.0
+    ],
+    "wireframe_triangles": 9216,
+    "files": {
+      "solid_stl": "solid/diamond_tight_80mm.stl",
+      "wireframe_stl": "wireframe/diamond_tight_wireframe_80mm.stl",
+      "obj": "obj/diamond_tight.obj",
+      "json": "json/diamond_tight.json"
+    }
+  },
+  {
+    "id": "diamond_nontight",
+    "name": "Diamond Plumbing, 15-Vertex Genus-5 (Non-Tight)",
+    "V": 15,
+    "E": 69,
+    "F": 46,
+    "genus": 5,
+    "chi": -8,
+    "tight": false,
+    "cellsTotal": 4382,
+    "bbox_mm": [
+      73.04,
+      56.52,
+      80.0
+    ],
+    "wireframe_triangles": 9216,
+    "files": {
+      "solid_stl": "solid/diamond_nontight_80mm.stl",
+      "wireframe_stl": "wireframe/diamond_nontight_wireframe_80mm.stl",
+      "obj": "obj/diamond_nontight.obj",
+      "json": "json/diamond_nontight.json"
+    }
+  }
+]

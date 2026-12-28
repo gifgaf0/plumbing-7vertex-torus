@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Plumbing the 7-Vertex Torus — Interactive Tightness Explorer</title>
+<style>
+  :root {
+    --bg: #080b11;
+    --panel: rgba(13, 18, 28, 0.90);
+    --panel-solid: #0f1521;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-hi: rgba(148, 163, 184, 0.32);
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --accent: #38bdf8;
+    --tight: #10b981;
+    --tight-bg: rgba(16, 185, 129, 0.14);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.16);
+    --bad: #f43f5e;
+    --bad-bg: rgba(244, 63, 94, 0.16);
+    --mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app { display: flex; width: 100%; height: 100%; position: relative; }
+
+  /* 3D Viewport */
+  #viewport-wrap {
+    flex: 1; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 48% 45%, #131c2e 0%, #090d14 68%, #05070b 100%);
+  }
+  #three-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  #three-canvas:active { cursor: grabbing; }
+
+  /* Top Floating Bar */
+  #topbar {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    pointer-events: none; z-index: 10; gap: 12px;
+  }
+  .brand-card {
+    pointer-events: auto;
+    background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; max-width: 470px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .brand-kicker {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em;
+    color: var(--accent); font-weight: 600; margin-bottom: 2px;
+  }
+  .brand-title { font-size: 15px; font-weight: 700; color: #f8fafc; letter-spacing: -0.01em; }
+  .brand-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Live Status Pill */
+  #crit-hud {
+    pointer-events: auto;
+    background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 14px; display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .crit-num-wrap { text-align: right; }
+  .crit-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .crit-value { font-family: var(--mono); font-size: 20px; font-weight: 700; line-height: 1.1; }
+  .crit-badge {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 4px 9px; border-radius: 999px; letter-spacing: 0.04em;
+    text-transform: uppercase; border: 1px solid transparent;
+  }
+  .badge-tight { color: #34d399; background: var(--tight-bg); border-color: rgba(16,185,129,0.35); }
+  .badge-warn  { color: #fbbf24; background: var(--warn-bg);  border-color: rgba(245,158,11,0.40); }
+  .badge-bad   { color: #fb7185; background: var(--bad-bg);   border-color: rgba(244,63,94,0.45); }
+
+  /* Bottom-Left Spherical Cell Map */
+  #sphere-card {
+    position: absolute; bottom: 16px; left: 16px; z-index: 10;
+    background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; width: 224px;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+  }
+  .sphere-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px;
+  }
+  .sphere-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #cbd5e1; }
+  .sphere-hint { font-size: 10px; color: var(--muted); }
+  #sphere-canvas {
+    width: 198px; height: 198px; display: block; margin: 0 auto;
+    cursor: crosshair; border-radius: 50%;
+  }
+  .sphere-legend {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 6px; font-size: 10px; font-family: var(--mono); color: var(--muted);
+  }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .sphere-dir-readout {
+    margin-top: 5px; font-family: var(--mono); font-size: 10px;
+    color: var(--muted); text-align: center;
+  }
+
+  /* Floating Toggle UI button */
+  #btn-toggle-panel {
+    position: absolute; bottom: 16px; right: 16px; z-index: 15;
+    background: var(--panel); border: 1px solid var(--border-hi);
+    color: var(--text); border-radius: 8px; padding: 7px 11px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(10px);
+  }
+  #btn-toggle-panel:hover { background: rgba(30, 41, 59, 0.95); }
+
+  /* Right Inspector Sidebar */
+  #sidebar {
+    width: 368px; min-width: 340px; max-width: 400px; height: 100%;
+    background: var(--panel-solid); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden; z-index: 12;
+    transition: width 0.2s ease, min-width 0.2s ease, opacity 0.2s ease;
+  }
+  #sidebar.collapsed { width: 0; min-width: 0; border-left: none; opacity: 0; pointer-events: none; }
+  #sidebar-scroll {
+    flex: 1; overflow-y: auto; padding: 14px 15px 28px;
+    scrollbar-width: thin; scrollbar-color: #293548 transparent;
+  }
+  .section {
+    padding-bottom: 13px; margin-bottom: 13px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section:last-child { border-bottom: none; margin-bottom: 0; }
+  .sec-title {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--muted); margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* Surface Selector Grid */
+  .surface-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .surf-btn {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 8px; text-align: left; cursor: pointer;
+    color: var(--text); transition: all 0.14s ease;
+  }
+  .surf-btn:hover { background: rgba(255,255,255,0.07); border-color: var(--border-hi); }
+  .surf-btn.active {
+    background: rgba(56, 189, 248, 0.13); border-color: rgba(56, 189, 248, 0.65);
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.2);
+  }
+  .surf-btn-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+  .surf-btn-name { font-weight: 600; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .surf-btn-meta { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .mini-tag {
+    font-family: var(--mono); font-size: 9px; font-weight: 700;
+    padding: 1px 5px; border-radius: 4px; text-transform: uppercase;
+  }
+  .tag-t { background: var(--tight-bg); color: #34d399; }
+  .tag-n { background: var(--bad-bg); color: #fb7185; }
+
+  /* Stats Strip */
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px;
+  }
+  .stat-box {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 7px; text-align: center;
+  }
+  .stat-k { font-size: 9.5px; color: var(--muted); text-transform: uppercase; }
+  .stat-v { font-family: var(--mono); font-size: 13px; font-weight: 700; color: #f8fafc; margin-top: 1px; }
+  .note-box {
+    background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.18);
+    border-radius: 7px; padding: 7px 9px; font-size: 11.5px; color: #cbd5e1;
+  }
+  .note-box code { font-family: var(--mono); font-size: 11px; color: #7dd3fc; }
+
+  /* Buttons & Sliders */
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn {
+    flex: 1; min-width: 82px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+    color: var(--text); border-radius: 7px; padding: 6px 9px;
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+    transition: all 0.14s ease; text-align: center;
+  }
+  .btn:hover { background: rgba(255,255,255,0.10); border-color: var(--border-hi); }
+  .btn.primary {
+    background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe;
+  }
+  .btn.primary:hover { background: rgba(56, 189, 248, 0.28); }
+  .btn.danger {
+    background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.48); color: #fecdd3;
+  }
+  .btn.danger:hover { background: rgba(244, 63, 94, 0.28); }
+  .btn.active-toggle {
+    background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.55); color: #d1fae5;
+  }
+
+  .ctrl-row { margin-bottom: 9px; }
+  .ctrl-row:last-child { margin-bottom: 0; }
+  .ctrl-label {
+    display: flex; justify-content: space-between; font-size: 11.5px;
+    color: #cbd5e1; margin-bottom: 4px;
+  }
+  .ctrl-label span.val { font-family: var(--mono); color: var(--accent); font-size: 11px; }
+  input[type=range] {
+    width: 100%; accent-color: var(--accent); cursor: pointer; height: 4px;
+  }
+
+  /* Segmented Control */
+  .seg {
+    display: flex; background: rgba(0,0,0,0.28); border: 1px solid var(--border);
+    border-radius: 7px; padding: 2px; gap: 2px;
+  }
+  .seg button {
+    flex: 1; background: transparent; border: none; color: var(--muted);
+    font-size: 11px; font-weight: 600; padding: 5px 4px; border-radius: 5px; cursor: pointer;
+  }
+  .seg button.active { background: rgba(56, 189, 248, 0.22); color: #f8fafc; }
+
+  /* Witness list */
+  .witness-list { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; }
+  .witness-btn {
+    width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 9px; color: var(--text); font-size: 11.5px; cursor: pointer;
+  }
+  .witness-btn:hover { background: rgba(255,255,255,0.09); border-color: var(--border-hi); }
+  .witness-btn.is-viol { border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.10); }
+  .witness-btn.is-viol:hover { background: rgba(244, 63, 94, 0.20); }
+
+  /* Squeeze Panel */
+  #squeeze-box {
+    background: linear-gradient(135deg, rgba(16,185,129,0.08), rgba(56,189,248,0.08));
+    border: 1px solid rgba(56,189,248,0.32); border-radius: 9px; padding: 10px 11px;
+    margin-bottom: 12px; display: none;
+  }
+
+  /* Vertex Table */
+  .vtable { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+  .vtable th {
+    text-align: left; font-size: 9.5px; text-transform: uppercase; color: var(--muted);
+    padding: 4px 5px; border-bottom: 1px solid var(--border);
+  }
+  .vtable td { padding: 3.5px 5px; border-bottom: 1px solid rgba(148,163,184,0.08); }
+  .vtable tr { cursor: pointer; transition: background 0.1s; }
+  .vtable tr:hover { background: rgba(56, 189, 248, 0.12); }
+  .role-pill {
+    display: inline-block; padding: 1px 5px; border-radius: 4px;
+    font-size: 9.5px; font-weight: 700;
+  }
+  .role-ext { background: rgba(16,185,129,0.2); color: #34d399; }
+  .role-reg { background: rgba(148,163,184,0.12); color: #94a3b8; }
+  .role-sad { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .role-hi  { background: rgba(244,63,94,0.24); color: #fb7185; }
+
+  .torus-legend { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .torus-chip { display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  @media (max-width: 860px) {
+    #app { flex-direction: column; }
+    #sidebar { width: 100%; max-width: none; height: 46%; border-left: none; border-top: 1px solid var(--border); }
+    #sphere-card { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="viewport-wrap">
+    <canvas id="three-canvas"></canvas>
+
+    <div id="topbar">
+      <div class="brand-card">
+        <div class="brand-kicker">Plumbing the 7-Vertex Torus · Certified Polyhedral Realizations</div>
+        <div class="brand-title" id="hud-title">Diamond Plumbing (Tight)</div>
+        <div class="brand-sub" id="hud-sub">4 tori (K₄ − e) · 15-vertex genus-5 surface</div>
+      </div>
+
+      <div id="crit-hud">
+        <div class="crit-num-wrap">
+          <div class="crit-label">Banchoff Critical Pts</div>
+          <div class="crit-value" id="hud-crit">12 <span style="font-size:12px;color:var(--muted);font-weight:500;">/ min 12</span></div>
+        </div>
+        <div class="crit-badge badge-tight" id="hud-badge">Tight</div>
+      </div>
+    </div>
+
+    <div id="sphere-card">
+      <div class="sphere-head">
+        <span class="sphere-title">S² Direction Map</span>
+        <span class="sphere-hint">Click/drag to aim u</span>
+      </div>
+      <canvas id="sphere-canvas" width="396" height="396"></canvas>
+      <div class="sphere-legend">
+        <span><span class="dot" style="background:#14b8a6"></span>Min</span>
+        <span><span class="dot" style="background:#f59e0b"></span>+2</span>
+        <span><span class="dot" style="background:#f43f5e"></span>+4+</span>
+        <span id="sphere-viol-pct" style="color:#cbd5e1;">0.0%</span>
+      </div>
+      <div class="sphere-dir-readout" id="sphere-dir">u = (0.42, 0.78, 0.46)</div>
+    </div>
+
+    <button id="btn-toggle-panel" title="Toggle Inspector Panel (H)">Hide Panel</button>
+  </div>
+
+  <aside id="sidebar">
+    <div id="sidebar-scroll">
+
+      <div class="section">
+        <div class="sec-title">
+          <span>Certified Surfaces (Section 9)</span>
+          <span style="font-family:var(--mono);color:var(--accent);">7 meshes</span>
+        </div>
+        <div class="surface-grid" id="surface-grid"></div>
+        <div id="pair-morph-wrap" style="margin-top:8px; display:none;">
+          <button class="btn primary" id="btn-pair-morph" style="width:100%;">Morph to Paired Embedding</button>
+        </div>
+      </div>
+
+      <div id="squeeze-box">
+        <div class="sec-title" style="color:#7dd3fc; margin-bottom:6px;">
+          <span>Proposition 9.1 · Projective Squeeze</span>
+          <span style="font-family:var(--mono);" id="squeeze-val">α = 0.3000</span>
+        </div>
+        <input type="range" id="squeeze-slider" min="0" max="1" step="0.002" value="1" />
+        <div class="btn-row" style="margin-top:6px;">
+          <button class="btn danger" id="sq-zero" style="font-size:10.5px;padding:4px 6px;">α = 0 (Non-Tight)</button>
+          <button class="btn" id="sq-mid" style="font-size:10.5px;padding:4px 6px;">α = 0.002</button>
+          <button class="btn active-toggle" id="sq-tight" style="font-size:10.5px;padding:4px 6px;">α = 0.30 (Tight)</button>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:6px;">
+          Fixes port plane (0,4,6) and squeezes mirrored torus Y into the convex-hull cap: watch the red non-tight cells on S² collapse to zero.
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title"><span>Combinatorics &amp; Certificate</span></div>
+        <div class="stats-grid">
+          <div class="stat-box"><div class="stat-k">Vertices</div><div class="stat-v" id="st-v">15</div></div>
+          <div class="stat-box"><div class="stat-k">Edges</div><div class="stat-v" id="st-e">69</div></div>
+          <div class="stat-box"><div class="stat-k">Faces</div><div class="stat-v" id="st-f">46</div></div>
+          <div class="stat-box"><div class="stat-k">Genus</div><div class="stat-v" id="st-g">5</div></div>
+        </div>
+        <div class="note-box" id="cert-summary"></div>
+        <div class="torus-legend" id="torus-legend"></div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">
+          <span>Height-Function Slicer</span>
+          <span style="font-family:var(--mono);color:var(--accent);" id="slice-val">h = 0.00</span>
+        </div>
+        <div class="ctrl-row">
+          <input type="range" id="slice-slider" min="0" max="1" step="0.002" value="0.5" />
+        </div>
+        <div class="btn-row" style="margin-bottom:8px;">
+          <button class="btn active-toggle" id="btn-slice-play">Pause Sweep</button>
+          <button class="btn" id="btn-slice-toggle">Plane: ON</button>
+          <button class="btn" id="btn-rand-dir">Random u</button>
+        </div>
+        <div class="sec-title" style="margin-top:6px;margin-bottom:4px;"><span>Preset &amp; Violation Directions</span></div>
+        <div class="witness-list" id="witness-list"></div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title"><span>Appearance &amp; X-Ray</span></div>
+        <div class="ctrl-row">
+          <div class="seg" id="color-mode-seg">
+            <button data-mode="torus" class="active">Torus Copy</button>
+            <button data-mode="ceramic">Sculpture</button>
+            <button data-mode="degree">Degree</button>
+          </div>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-label"><span>Face Opacity</span><span class="val" id="opacity-val">0.84</span></div>
+          <input type="range" id="opacity-slider" min="0.10" max="1.0" step="0.02" value="0.84" />
+        </div>
+        <div class="btn-row">
+          <button class="btn active-toggle" id="btn-edges">Edges</button>
+          <button class="btn active-toggle" id="btn-ports">Port Seams</button>
+          <button class="btn" id="btn-hub">Hub Star</button>
+          <button class="btn active-toggle" id="btn-autorot">Spin</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-title">
+          <span>Vertex Banchoff Multiplicity</span>
+          <span style="font-family:var(--mono);color:var(--muted);">hover row</span>
+        </div>
+        <table class="vtable">
+          <thead>
+            <tr><th>v</th><th>deg</th><th>u·p</th><th>k</th><th>μ(v)</th><th>role</th></tr>
+          </thead>
+          <tbody id="vtable-body"></tbody>
+        </table>
+      </div>
+
+      <div class="section">
+        <div class="sec-title"><span>Export Mesh &amp; Data</span></div>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-exp-stl">Download .STL</button>
+          <button class="btn" id="btn-exp-obj">Download .OBJ</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px;">
+          <button class="btn" id="btn-exp-json">Download .JSON</button>
+          <button class="btn" id="btn-exp-png">Snapshot .PNG</button>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:7px;">
+          STL is watertight with outward normals scaled to 80 mm for 3D printing; OBJ &amp; JSON preserve exact certified coordinates.
+        </div>
+      </div>
+
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+<script>
+(function() {
+  const SURFACES = [{"id":"diamond_tight","name":"Diamond Plumbing (Tight)","shortName":"Diamond \u00b7 Tight","subtitle":"4 tori (K\u2084 \u2212 e) \u00b7 15-vertex genus-5 surface","V":15,"E":69,"F":46,"genus":5,"chi":-8,"tori":4,"rho":2,"tight":true,"tightMin":12,"cellsTotal":4384,"cellSummary":"4,384 / 4,384 cells = 12 crit pts","scale":96,"coordNote":"Exact integer coordinates / 96","coords":[[-0.4791666666666667,0.2708333333333333,0.125],[-0.3229166666666667,0.23958333333333334,-0.3125],[-0.9895833333333334,0.09375,-0.375],[-0.5729166666666666,-0.53125,0.020833333333333332],[0.375,-0.6875,-0.010416666666666666],[-0.10416666666666667,0.19791666666666666,-0.5729166666666666],[0.041666666666666664,-0.010416666666666666,-0.10416666666666667],[0.5520833333333334,0.1875,0.1875],[0.19791666666666666,-0.40625,0.03125],[0.28125,0.40625,0.5833333333333334],[0.3229166666666667,0.3541666666666667,-0.8333333333333334],[0.13541666666666666,-0.28125,0.08333333333333333],[0.6770833333333334,0.14583333333333334,0.65625],[0.3854166666666667,-0.3229166666666667,-0.10416666666666667],[-0.4375,0.3020833333333333,0.6875]],"rawCoords":[[-46,26,12],[-31,23,-30],[-95,9,-36],[-55,-51,2],[36,-66,-1],[-10,19,-55],[4,-1,-10],[53,18,18],[19,-39,3],[27,39,56],[31,34,-80],[13,-27,8],[65,14,63],[37,-31,-10],[-42,29,66]],"faces":[[0,2,7],[0,5,14],[7,14,1],[5,2,1],[10,1,0],[10,0,14],[14,7,2],[5,0,7],[14,5,1],[10,7,1],[2,5,10],[1,2,0],[4,2,8],[6,8,3],[6,14,2],[3,2,10],[4,14,3],[4,6,2],[2,3,8],[14,6,3],[4,3,10],[8,14,4],[10,8,6],[4,13,5],[12,6,5],[6,13,7],[12,7,4],[12,4,10],[10,5,13],[6,4,5],[10,6,7],[12,5,7],[13,6,12],[7,13,4],[8,11,9],[10,9,12],[10,13,11],[12,11,14],[8,13,12],[13,9,14],[8,10,11],[11,12,9],[11,13,14],[8,12,14],[9,13,8],[14,9,10]],"faceTorus":[0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3],"ports":[[10,2,14],[10,7,5],[4,6,10],[14,10,8],[12,13,10]],"links":[[2,7,5,14,10,1],[7,14,5,2,0,10],[7,0,1,5,10,3,8,4,6,14],[6,8,2,10,4,14],[2,8,14,3,10,12,7,13,5,6],[14,0,7,12,6,4,13,10,2,1],[8,3,14,2,4,5,12,13,7,10],[0,2,14,1,10,6,13,4,12,5],[4,2,3,6,10,11,9,13,12,14],[8,11,12,10,14,13],[1,0,14,9,12,4,3,2,5,13,11,8,6,7],[9,8,10,13,14,12],[6,5,7,4,10,9,11,14,8,13],[5,4,7,6,12,8,9,14,11,10],[0,5,1,7,2,6,3,4,8,12,11,13,9,10]],"pairId":"diamond_nontight","hubVertices":[10,14],"hubNote":"v10 is the K\u2084\u2212e hub meeting all 4 tori (deg 14, b\u2081 = 2); v14 is a 3-torus path vertex (deg 14).","witnesses":[{"label":"Standard view (12 crit pts)","crit":12,"dir":[0.420758047342952,0.7814078022083395,0.46083024232799513]},{"label":"Non-tight 16-crit dir (stays 12 here!)","crit":12,"dir":[-0.611065565739781,-0.6857225198687947,0.39545353723530124]}]},{"id":"diamond_nontight","name":"Diamond Plumbing (Non-Tight)","shortName":"Diamond \u00b7 Non-Tight","subtitle":"Same 15-vertex genus-5 triangulation \u00b7 non-tight realization","V":15,"E":69,"F":46,"genus":5,"chi":-8,"tori":4,"rho":2,"tight":false,"tightMin":12,"cellsTotal":4382,"cellSummary":"3,566 cells = 12 \u00b7 782 cells = 14 \u00b7 34 cells = 16","scale":32,"coordNote":"Exact integer coordinates / 32 (embedded, non-tight)","coords":[[-1.34375,0.46875,0.4375],[-0.90625,0.40625,-0.4375],[-1.34375,-0.0625,-0.53125],[-1.28125,-1.28125,0.21875],[0.875,-1.34375,0.09375],[-0.09375,0.21875,-0.9375],[0.03125,-0.0625,-0.1875],[0.875,0.25,0.3125],[0.34375,-0.875,0.21875],[0.46875,0.625,1.34375],[0.78125,0.6875,-1.4375],[0.09375,-0.625,0.28125],[1.28125,0.09375,1.4375],[0.65625,-0.71875,0.03125],[-0.5,0.5625,1.15625]],"rawCoords":[[-43,15,14],[-29,13,-14],[-43,-2,-17],[-41,-41,7],[28,-43,3],[-3,7,-30],[1,-2,-6],[28,8,10],[11,-28,7],[15,20,43],[25,22,-46],[3,-20,9],[41,3,46],[21,-23,1],[-16,18,37]],"faces":[[0,2,7],[0,5,14],[7,14,1],[5,2,1],[10,1,0],[10,0,14],[14,7,2],[5,0,7],[14,5,1],[10,7,1],[2,5,10],[1,2,0],[4,2,8],[6,8,3],[6,14,2],[3,2,10],[4,14,3],[4,6,2],[2,3,8],[14,6,3],[4,3,10],[8,14,4],[10,8,6],[4,13,5],[12,6,5],[6,13,7],[12,7,4],[12,4,10],[10,5,13],[6,4,5],[10,6,7],[12,5,7],[13,6,12],[7,13,4],[8,11,9],[10,9,12],[10,13,11],[12,11,14],[8,13,12],[13,9,14],[8,10,11],[11,12,9],[11,13,14],[8,12,14],[9,13,8],[14,9,10]],"faceTorus":[0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3],"ports":[[10,2,14],[10,7,5],[4,6,10],[14,10,8],[12,13,10]],"links":[[2,7,5,14,10,1],[7,14,5,2,0,10],[7,0,1,5,10,3,8,4,6,14],[6,8,2,10,4,14],[2,8,14,3,10,12,7,13,5,6],[14,0,7,12,6,4,13,10,2,1],[8,3,14,2,4,5,12,13,7,10],[0,2,14,1,10,6,13,4,12,5],[4,2,3,6,10,11,9,13,12,14],[8,11,12,10,14,13],[1,0,14,9,12,4,3,2,5,13,11,8,6,7],[9,8,10,13,14,12],[6,5,7,4,10,9,11,14,8,13],[5,4,7,6,12,8,9,14,11,10],[0,5,1,7,2,6,3,4,8,12,11,13,9,10]],"pairId":"diamond_tight","hubVertices":[10,14],"hubNote":"v10 is the K\u2084\u2212e hub meeting all 4 tori (deg 14, b\u2081 = 2); v14 is a 3-torus path vertex (deg 14).","witnesses":[{"label":"Violation: 16 crit pts (34 / 4,382 cells)","crit":16,"dir":[-0.611065565739781,-0.6857225198687947,0.39545353723530124]},{"label":"Violation: 14 crit pts (782 / 4,382 cells)","crit":14,"dir":[-0.9634914709771266,-0.18203601155796653,0.19633409243022615]},{"label":"Typical 12-crit direction","crit":12,"dir":[0.2501376135415846,0.9205064178330312,0.3001651362499015]}]},{"id":"trimer_onechir_tight","name":"3-Torus Cycle (One Chirality, Tight)","shortName":"C\u2083 Same \u00b7 Tight","subtitle":"3 identical chiral tori in C\u2083 \u00b7 12-vertex genus-4","V":12,"E":54,"F":36,"genus":4,"chi":-6,"tori":3,"rho":0,"tight":true,"tightMin":10,"cellsTotal":2604,"cellSummary":"2,604 / 2,604 cells = 10 crit pts","scale":32,"coordNote":"Exact integer coordinates / 32","coords":[[0.21875,-1.1875,-1.15625],[0.0,0.25,0.0],[0.15625,0.125,-0.03125],[-0.78125,0.59375,-1.1875],[1.21875,0.0,0.625],[0.28125,-0.4375,-0.40625],[-0.03125,0.0,-0.15625],[0.0,0.21875,0.09375],[-1.09375,0.3125,1.34375],[0.1875,-0.28125,0.0625],[-0.65625,0.28125,0.125],[0.5,0.09375,0.65625]],"rawCoords":[[7,-38,-37],[0,8,0],[5,4,-1],[-25,19,-38],[39,0,20],[9,-14,-13],[-1,0,-5],[0,7,3],[-35,10,43],[6,-9,2],[-21,9,4],[16,3,21]],"faces":[[0,2,1],[1,4,3],[3,5,2],[2,6,4],[4,0,5],[5,1,6],[6,1,3],[0,3,2],[3,4,5],[2,5,6],[4,6,0],[5,0,1],[3,8,7],[7,9,0],[0,10,8],[8,6,9],[9,3,10],[10,7,6],[6,7,0],[3,0,8],[0,9,10],[8,10,6],[9,6,3],[10,3,7],[8,4,1],[1,2,9],[9,11,4],[4,7,2],[2,8,11],[11,1,7],[7,1,9],[8,9,4],[9,2,11],[4,11,7],[2,7,8],[11,8,1]],"faceTorus":[0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,2],"ports":[[6,0,3],[7,9,8],[1,2,4]],"links":[[2,1,5,4,6,7,9,10,8,3],[0,2,9,7,11,8,4,3,6,5],[1,0,3,5,6,4,7,8,11,9],[1,4,5,2,0,8,7,10,9,6],[3,1,8,9,11,7,2,6,0,5],[2,3,4,0,1,6],[4,2,5,1,3,9,8,10,7,0],[3,8,2,4,11,1,9,0,6,10],[7,3,0,10,6,9,4,1,11,2],[0,7,1,2,11,4,8,6,3,10],[8,0,9,3,7,6],[4,9,2,8,1,7]],"pairId":"trimer_onechir_nontight","hubVertices":[],"hubNote":"All 3 tori have disjoint ports (m = 3); vertex degrees 6\u00b3 10\u2079, |Aut| = 6.","witnesses":[{"label":"Standard view (10 crit pts)","crit":10,"dir":[0.3505086064868335,0.85123518718231,0.39056673294247163]},{"label":"Non-tight 12-crit dir (stays 10 here!)","crit":10,"dir":[-0.3281319367114947,-0.7298687520906169,0.5996841142065124]}]},{"id":"trimer_onechir_nontight","name":"3-Torus Cycle (One Chirality, Non-Tight)","shortName":"C\u2083 Same \u00b7 Non-Tight","subtitle":"Same C\u2083 triangulation \u2014 only 16 of 2,606 cells break tightness","V":12,"E":54,"F":36,"genus":4,"chi":-6,"tori":3,"rho":0,"tight":false,"tightMin":10,"cellsTotal":2606,"cellSummary":"2,590 cells = 10 \u00b7 only 16 cells = 12 (0.61%!)","scale":32,"coordNote":"Exact integer coordinates / 32 (embedded, non-tight)","coords":[[0.125,0.28125,0.125],[0.28125,-0.28125,0.09375],[2.21875,-1.4375,0.59375],[-0.09375,0.1875,0.09375],[2.1875,-0.15625,0.0],[0.15625,0.0,0.09375],[-2.03125,1.0,1.65625],[-0.09375,0.0,-0.40625],[0.15625,0.15625,-0.1875],[-3.46875,-0.8125,-2.15625],[-1.0625,0.40625,0.40625],[0.3125,-1.78125,-0.65625]],"rawCoords":[[4,9,4],[9,-9,3],[71,-46,19],[-3,6,3],[70,-5,0],[5,0,3],[-65,32,53],[-3,0,-13],[5,5,-6],[-111,-26,-69],[-34,13,13],[10,-57,-21]],"faces":[[0,1,2],[1,3,4],[3,2,5],[2,4,6],[4,5,0],[5,6,1],[6,3,1],[0,2,3],[3,5,4],[2,6,5],[4,0,6],[5,1,0],[3,7,8],[7,0,9],[0,8,10],[8,9,6],[9,10,3],[10,6,7],[6,0,7],[3,8,0],[0,10,9],[8,6,10],[9,3,6],[10,7,3],[8,1,4],[1,9,2],[9,4,11],[4,2,7],[2,11,8],[11,7,1],[7,9,1],[8,4,9],[9,11,2],[4,7,11],[2,8,7],[11,1,8]],"faceTorus":[0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,2],"ports":[[6,0,3],[7,9,8],[1,2,4]],"links":[[1,2,3,8,10,9,7,6,4,5],[2,0,5,6,3,4,8,11,7,9],[0,1,9,11,8,7,4,6,5,3],[4,1,6,9,10,7,8,0,2,5],[1,3,5,0,6,2,7,11,9,8],[3,2,6,1,0,4],[2,4,0,7,10,8,9,3,1,5],[8,3,10,6,0,9,1,11,4,2],[3,7,2,11,1,4,9,6,10,0],[7,0,10,3,6,8,4,11,2,1],[0,8,6,7,3,9],[9,4,7,1,8,2]],"pairId":"trimer_onechir_tight","hubVertices":[],"hubNote":"Needle-in-a-haystack violation: just 16 of 2,606 spherical cells jump from 10 to 12 critical points.","witnesses":[{"label":"Violation: 12 crit pts (16 / 2,606 cells)","crit":12,"dir":[-0.3281319367114947,-0.7298687520906169,0.5996841142065124]},{"label":"Typical 10-crit direction","crit":10,"dir":[0.3999000374843818,0.8197950768429827,0.40989753842149135]}]},{"id":"trimer_mirrored_tight","name":"3-Torus Cycle (One Mirrored, Tight)","shortName":"C\u2083 Mirrored \u00b7 Tight","subtitle":"3 tori in C\u2083 (one mirrored) \u00b7 12-vertex genus-4","V":12,"E":54,"F":36,"genus":4,"chi":-6,"tori":3,"rho":0,"tight":true,"tightMin":10,"cellsTotal":2604,"cellSummary":"2,604 / 2,604 cells = 10 crit pts","scale":64,"coordNote":"Exact integer coordinates / 64","coords":[[-0.796875,0.84375,1.453125],[-0.453125,-0.859375,-0.5625],[-0.5625,1.265625,-0.65625],[0.171875,0.21875,-0.046875],[0.15625,0.21875,-0.09375],[-0.203125,0.5,0.265625],[0.109375,0.15625,0.015625],[0.015625,-0.59375,-0.265625],[0.25,0.296875,-0.03125],[1.140625,-1.453125,0.046875],[0.0,-0.125,0.15625],[0.1875,-0.46875,-0.296875]],"rawCoords":[[-51,54,93],[-29,-55,-36],[-36,81,-42],[11,14,-3],[10,14,-6],[-13,32,17],[7,10,1],[1,-38,-17],[16,19,-2],[73,-93,3],[0,-8,10],[12,-30,-19]],"faces":[[0,2,1],[1,4,3],[3,5,2],[2,6,4],[4,0,5],[5,1,6],[6,1,3],[0,3,2],[3,4,5],[2,5,6],[4,6,0],[5,0,1],[3,8,7],[7,9,0],[0,10,8],[8,6,9],[9,3,10],[10,7,6],[6,7,0],[3,0,8],[0,9,10],[8,10,6],[9,6,3],[10,3,7],[9,1,2],[1,8,4],[8,2,11],[2,4,7],[4,11,9],[11,7,1],[7,8,1],[9,2,8],[8,11,4],[2,7,11],[4,9,7],[11,1,9]],"faceTorus":[0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,2],"ports":[[6,0,3],[7,9,8],[1,4,2]],"links":[[2,1,5,4,6,7,9,10,8,3],[0,2,9,11,7,8,4,3,6,5],[1,0,3,5,6,4,7,11,8,9],[1,4,5,2,0,8,7,10,9,6],[3,1,8,11,9,7,2,6,0,5],[2,3,4,0,1,6],[4,2,5,1,3,9,8,10,7,0],[3,8,1,11,2,4,9,0,6,10],[7,3,0,10,6,9,2,11,4,1],[0,7,4,11,1,2,8,6,3,10],[8,0,9,3,7,6],[8,2,7,1,9,4]],"pairId":null,"hubVertices":[],"hubNote":"One torus is mirrored (|Aut| = 2); random walk through 120 embeddings found no non-tight realization.","witnesses":[{"label":"Standard view (10 crit pts)","crit":10,"dir":[0.29980518991926525,0.8794285570965115,0.3697597342337605]}]},{"id":"dimer_stacked","name":"Two-Torus Plumbing (Projective Squeeze)","shortName":"2-Torus \u00b7 Squeeze","subtitle":"Mirrored Lee torus on hull facet (0,4,6) \u00b7 live Proposition 9.1 demo","V":11,"E":39,"F":26,"genus":2,"chi":-2,"tori":2,"rho":0,"tight":true,"tightMin":6,"cellsTotal":1336,"cellSummary":"Tight at \u03b1 = 0.30 (1,336/1,336 cells = 6); non-tight at \u03b1 = 0 (~4\u20135% give 8)","scale":1,"coordNote":"Exact rational coordinates: y\u1d62 = c + (1/(1+\u03b1d))(x'\u1d62 \u2212 c)","coords":[[-6.0,6.0,-6.0],[-6.0,-6.0,-5.0],[-2.0,-3.0,0.0],[2.0,3.0,0.0],[6.0,6.0,-5.0],[6.0,-6.0,-6.0],[0.0,0.0,6.0],[-0.08458083278450756,4.099972620377839,-1.591015043992393],[-0.05649796037498524,4.058235290029812,-1.5117200258514654],[0.7940652818991099,3.736498516320475,-0.9287833827893175],[0.05887186033720607,4.110478104692773,-1.5989108366322853]],"rawCoords":[[-6.0,6.0,-6.0],[-6.0,-6.0,-5.0],[-2.0,-3.0,0.0],[2.0,3.0,0.0],[6.0,6.0,-5.0],[6.0,-6.0,-6.0],[0.0,0.0,6.0],[-0.08458083278450756,4.099972620377839,-1.591015043992393],[-0.05649796037498524,4.058235290029812,-1.5117200258514654],[0.7940652818991099,3.736498516320475,-0.9287833827893175],[0.05887186033720607,4.110478104692773,-1.5989108366322853]],"faces":[[0,1,3],[1,2,4],[2,3,5],[3,4,6],[4,5,0],[5,6,1],[6,0,2],[0,3,2],[1,4,3],[2,5,4],[3,6,5],[5,1,0],[6,2,1],[0,9,7],[7,4,8],[8,10,9],[9,6,4],[4,0,10],[10,7,6],[6,8,0],[0,8,9],[7,9,4],[8,4,10],[9,10,6],[10,0,7],[6,7,8]],"faceTorus":[0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1],"ports":[[0,4,6]],"links":[[1,3,2,6,8,9,7,10,4,5],[3,0,5,6,2,4],[4,1,6,0,3,5],[0,1,4,6,5,2],[1,2,5,0,10,8,7,9,6,3],[2,3,6,1,0,4],[3,4,9,10,7,8,0,2,1,5],[0,9,4,8,6,10],[7,4,10,9,0,6],[7,0,8,10,6,4],[9,8,4,0,7,6]],"pairId":null,"hasSqueeze":true,"squeezeDefault":0.3,"hubVertices":[0,4,6],"hubNote":"Slide \u03b1 from 0.00 (unsqueezed mirror, 8 crit pts on witness) up to 0.30 (certified tight rational, 6 crit pts everywhere).","witnesses":[{"label":"Violation dir (8 at \u03b1=0 \u2192 6 at \u03b1=0.3)","crit":6,"dir":[0.9700741478471576,0.14016749617599997,-0.19826553077719294]},{"label":"Generic tilted view","crit":6,"dir":[0.20954995088940884,0.8880926490074946,0.4091213326888458]}]},{"id":"lee_torus","name":"Cs\u00e1sz\u00e1r Torus (Lee Realization)","shortName":"Cs\u00e1sz\u00e1r Torus","subtitle":"Neighborly 7-vertex torus (1-skeleton K\u2087) \u00b7 always tight","V":7,"E":21,"F":14,"genus":1,"chi":0,"tori":1,"rho":0,"tight":true,"tightMin":4,"cellsTotal":342,"cellSummary":"342 / 342 cells = 4 crit pts (neighborly \u21d2 every embedding is tight)","scale":1,"coordNote":"Exact integer coordinates (signed volume 422)","coords":[[-6.0,6.0,-6.0],[-6.0,-6.0,-5.0],[-2.0,-3.0,0.0],[2.0,3.0,0.0],[6.0,6.0,-5.0],[6.0,-6.0,-6.0],[0.0,0.0,6.0]],"rawCoords":[[-6,6,-6],[-6,-6,-5],[-2,-3,0],[2,3,0],[6,6,-5],[6,-6,-6],[0,0,6]],"faces":[[0,1,3],[1,2,4],[2,3,5],[3,4,6],[4,5,0],[5,6,1],[6,0,2],[0,3,2],[1,4,3],[2,5,4],[3,6,5],[4,0,6],[5,1,0],[6,2,1]],"faceTorus":[0,0,0,0,0,0,0,0,0,0,0,0,0,0],"ports":[],"links":[[1,3,2,6,4,5],[3,0,5,6,2,4],[4,1,6,0,3,5],[0,1,4,6,5,2],[1,2,5,0,6,3],[2,3,6,1,0,4],[3,4,0,2,1,5]],"pairId":null,"hubVertices":[],"hubNote":"2-(7,3,2) design split into two Fano planes F\u207a and F\u207b; 4 of its 14 faces are convex hull facets.","witnesses":[{"label":"Standard view (4 crit pts)","crit":4,"dir":[0.2803787671763413,0.901217465923954,0.3304464041721165]}]}];
+  const SURFACE_MAP = Object.fromEntries(SURFACES.map(s => [s.id, s]));
+
+  // Torus copy colors (editorial warm/cool palette)
+  const TORUS_COLORS = [
+    new THREE.Color('#38bdf8'), // T0 sky cyan
+    new THREE.Color('#f59e0b'), // T1 warm amber
+    new THREE.Color('#f43f5e'), // T2 coral rose
+    new THREE.Color('#a78bfa'), // T3 soft violet
+  ];
+  const TORUS_HEX = ['#38bdf8', '#f59e0b', '#f43f5e', '#a78bfa'];
+
+  // App state
+  let currentId = 'diamond_tight';
+  let currentCoords = null;       // live unnormalized coords (for dimer squeeze or active surface)
+  let normCenter = [0, 0, 0];
+  let normScale = 1;
+  let dispCoords = null;          // normalized coords currently rendered
+  let morphState = null;          // { fromCoords, toCoords, t, duration, targetId }
+  let squeezeAlpha = 0.30;
+  let heightDir = normalize3([0.42, 0.78, 0.46]);
+  let sliceFrac = 0.50;
+  let slicePlaying = true;
+  let sliceDirSign = 1;
+  let showPlane = true;
+  let showEdges = true;
+  let showPorts = true;
+  let showHub = false;
+  let autoRotate = true;
+  let colorMode = 'torus';
+  let faceOpacity = 0.84;
+  let hoveredVertex = -1;
+
+  // Spherical map cache
+  const FIB_N = 2200;
+  const FIB_DIRS = [];
+  {
+    const ga = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < FIB_N; i++) {
+      const y = 1 - (i / (FIB_N - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = ga * i;
+      FIB_DIRS.push([Math.cos(theta) * r, y, Math.sin(theta) * r]);
+    }
+  }
+  let sphereSamples = []; // { dir, crit }
+  let sphereEdges = [];   // unit edge vectors for great circles
+  let sphereViolPct = 0;
+
+  // --- Math Helpers ---
+  function normalize3(v) {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0]/l, v[1]/l, v[2]/l];
+  }
+  function dot3(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+  function sub3(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+  function cross3(a, b) {
+    return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  }
+
+  // Exact Proposition 9.1 projective squeeze for dimer
+  const LEE_BASE = [[-6,6,-6],[-6,-6,-5],[-2,-3,0],[2,3,0],[6,6,-5],[6,-6,-6],[0,0,6]];
+  const DIMER_PORT = [0, 4, 6];
+  const DIMER_NEW = [1, 2, 3, 5];
+  function computeDimerCoords(alpha) {
+    const m = [-1, 23, 12];
+    const mm = m[0]*m[0] + m[1]*m[1] + m[2]*m[2];
+    const cen = [
+      (LEE_BASE[0][0] + LEE_BASE[4][0] + LEE_BASE[6][0]) / 3,
+      (LEE_BASE[0][1] + LEE_BASE[4][1] + LEE_BASE[6][1]) / 3,
+      (LEE_BASE[0][2] + LEE_BASE[4][2] + LEE_BASE[6][2]) / 3,
+    ];
+    const X = LEE_BASE.map(p => [p[0], p[1], p[2]]);
+    for (const v of DIMER_NEW) {
+      const p = LEE_BASE[v];
+      const d = p[0] - 23*p[1] - 12*p[2] + 72;
+      const refl = [p[0] + 2*d*m[0]/mm, p[1] + 2*d*m[1]/mm, p[2] + 2*d*m[2]/mm];
+      const sc = 1.0 / (1.0 + alpha * d);
+      X.push([
+        cen[0] + sc * (refl[0] - cen[0]),
+        cen[1] + sc * (refl[1] - cen[1]),
+        cen[2] + sc * (refl[2] - cen[2]),
+      ]);
+    }
+    return X;
+  }
+
+  function normalizeCoords(coords) {
+    let cx = 0, cy = 0, cz = 0;
+    for (const p of coords) { cx += p[0]; cy += p[1]; cz += p[2]; }
+    cx /= coords.length; cy /= coords.length; cz /= coords.length;
+    let maxR = 0;
+    for (const p of coords) {
+      const r = Math.hypot(p[0]-cx, p[1]-cy, p[2]-cz);
+      if (r > maxR) maxR = r;
+    }
+    const sc = 1.95 / (maxR || 1);
+    const out = coords.map(p => [(p[0]-cx)*sc, (p[1]-cy)*sc, (p[2]-cz)*sc]);
+    return { center: [cx, cy, cz], scale: sc, coords: out };
+  }
+
+  function evaluateBanchoff(coords, links, u) {
+    const h = coords.map(p => dot3(u, p));
+    let total = 0;
+    const rows = [];
+    for (let v = 0; v < coords.length; v++) {
+      const cyc = links[v];
+      let signs = [];
+      let degen = false;
+      for (let i = 0; i < cyc.length; i++) {
+        const d = h[cyc[i]] - h[v];
+        if (Math.abs(d) < 1e-11) degen = true;
+        signs.push(d >= 0 ? 1 : -1);
+      }
+      let ch = 0;
+      for (let i = 0; i < signs.length; i++) {
+        if (signs[i] !== signs[(i + signs.length - 1) % signs.length]) ch++;
+      }
+      const mu = (ch === 0) ? 1 : Math.abs(1 - ch / 2);
+      const role = (ch === 0) ? (signs[0] < 0 ? 'max' : 'min')
+                 : (ch === 2) ? 'reg'
+                 : (ch === 4) ? 'sad' : 'hi';
+      total += mu;
+      rows.push({ v, deg: cyc.length, h: h[v], k: ch, mu, role, degen });
+    }
+    return { total, rows, hMin: Math.min(...h), hMax: Math.max(...h) };
+  }
+
+  // --- Three.js Scene Setup ---
+  const canvas = document.getElementById('three-canvas');
+  const wrap = document.getElementById('viewport-wrap');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 100);
+
+  // Studio 3-point lighting
+  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.72));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
+  keyLight.position.set(5, 7, 6);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+  rimLight.position.set(-6, -3, -5);
+  scene.add(rimLight);
+  const fillLight = new THREE.DirectionalLight(0xfbbf24, 0.28);
+  fillLight.position.set(-4, 5, 3);
+  scene.add(fillLight);
+
+  // Root group for polyhedron + overlays
+  const rootGroup = new THREE.Group();
+  scene.add(rootGroup);
+
+  let surfaceMesh = null;
+  let edgeLines = null;
+  let portLines = null;
+  let hubGroup = new THREE.Group();
+  let vertexGroup = new THREE.Group();
+  let hoverLinkLine = null;
+  let sliceGroup = new THREE.Group();
+  let sliceDisk = null;
+  let sliceRim = null;
+  let sliceArrow = null;
+  let contourLines = null;
+
+  rootGroup.add(hubGroup);
+  rootGroup.add(vertexGroup);
+  rootGroup.add(sliceGroup);
+
+  // Build reusable slice plane & arrow
+  {
+    const diskGeo = new THREE.CircleGeometry(2.35, 64);
+    const diskMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.11,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    sliceDisk = new THREE.Mesh(diskGeo, diskMat);
+    sliceGroup.add(sliceDisk);
+
+    const rimPts = [];
+    for (let i = 0; i <= 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      rimPts.push(new THREE.Vector3(Math.cos(a)*2.35, Math.sin(a)*2.35, 0));
+    }
+    const rimGeo = new THREE.BufferGeometry().setFromPoints(rimPts);
+    sliceRim = new THREE.Line(rimGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }));
+    sliceGroup.add(sliceRim);
+
+    sliceArrow = new THREE.ArrowHelper(new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,0), 0.72, 0x38bdf8, 0.18, 0.11);
+    sliceGroup.add(sliceArrow);
+  }
+
+  // --- Lightweight Spherical Orbit Controller (no external dependency) ---
+  let camTheta = 0.65, camPhi = 1.12, camRadius = 6.2;
+  let targetTheta = camTheta, targetPhi = camPhi, targetRadius = camRadius;
+  let camPan = new THREE.Vector3(0, 0, 0);
+  let isDragging = false, dragBtn = 0, lastX = 0, lastY = 0;
+
+  function updateCamera() {
+    camTheta += (targetTheta - camTheta) * 0.14;
+    camPhi += (targetPhi - camPhi) * 0.14;
+    camRadius += (targetRadius - camRadius) * 0.14;
+    const x = camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+    const y = camRadius * Math.cos(camPhi);
+    const z = camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+    camera.position.set(x + camPan.x, y + camPan.y, z + camPan.z);
+    camera.lookAt(camPan);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    isDragging = true; dragBtn = e.button; lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (dragBtn === 2 || e.shiftKey) {
+      const right = new THREE.Vector3().crossVectors(camera.getWorldDirection(new THREE.Vector3()), camera.up).normalize();
+      const up = camera.up.clone();
+      camPan.addScaledVector(right, -dx * 0.006);
+      camPan.addScaledVector(up, dy * 0.006);
+    } else {
+      targetTheta += dx * 0.0075;
+      targetPhi = Math.max(0.08, Math.min(Math.PI - 0.08, targetPhi - dy * 0.0075));
+      autoRotate = false;
+      syncToggleBtns();
+    }
+  });
+  canvas.addEventListener('pointerup', () => { isDragging = false; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    targetRadius = Math.max(2.3, Math.min(16, targetRadius * (1 + e.deltaY * 0.001)));
+  }, { passive: false });
+  canvas.addEventListener('dblclick', () => {
+    targetTheta = 0.65; targetPhi = 1.12; targetRadius = 6.2; camPan.set(0,0,0);
+  });
+
+  function resize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h);
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+
+  // --- Mesh Construction ---
+  function disposeObj(obj) {
+    if (!obj) return;
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) {
+      if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+      else obj.material.dispose();
+    }
+  }
+
+  function rebuildGeometry(surf, coords) {
+    // Remove old meshes
+    if (surfaceMesh) { rootGroup.remove(surfaceMesh); disposeObj(surfaceMesh); surfaceMesh = null; }
+    if (edgeLines)   { rootGroup.remove(edgeLines);   disposeObj(edgeLines);   edgeLines = null; }
+    if (portLines)   { rootGroup.remove(portLines);   disposeObj(portLines);   portLines = null; }
+    while (hubGroup.children.length) { const c = hubGroup.children.pop(); disposeObj(c); }
+    while (vertexGroup.children.length) { const c = vertexGroup.children.pop(); disposeObj(c); }
+
+    const faces = surf.faces;
+    const fTorus = surf.faceTorus;
+    const degs = surf.links.map(l => l.length);
+    const maxDeg = Math.max(...degs), minDeg = Math.min(...degs);
+
+    // Non-indexed triangle geometry for crisp faceted shading & per-face/vertex coloring
+    const pos = new Float32Array(faces.length * 9);
+    const col = new Float32Array(faces.length * 9);
+    const cCeramic = new THREE.Color('#cbd5e1');
+    const cLow = new THREE.Color('#38bdf8');
+    const cHigh = new THREE.Color('#f43f5e');
+
+    for (let fi = 0; fi < faces.length; fi++) {
+      const [a, b, c] = faces[fi];
+      const verts = [a, b, c];
+      const tCol = TORUS_COLORS[fTorus[fi] % TORUS_COLORS.length];
+      for (let k = 0; k < 3; k++) {
+        const vi = verts[k];
+        const p = coords[vi];
+        pos[fi*9 + k*3]     = p[0];
+        pos[fi*9 + k*3 + 1] = p[1];
+        pos[fi*9 + k*3 + 2] = p[2];
+        let vc;
+        if (colorMode === 'torus') {
+          vc = tCol;
+        } else if (colorMode === 'ceramic') {
+          vc = cCeramic;
+        } else {
+          const frac = maxDeg > minDeg ? (degs[vi] - minDeg) / (maxDeg - minDeg) : 0;
+          vc = cLow.clone().lerp(cHigh, frac);
+        }
+        col[fi*9 + k*3]     = vc.r;
+        col[fi*9 + k*3 + 1] = vc.g;
+        col[fi*9 + k*3 + 2] = vc.b;
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: colorMode === 'ceramic' ? 0.35 : 0.42,
+      metalness: colorMode === 'ceramic' ? 0.08 : 0.14,
+      flatShading: true,
+      transparent: faceOpacity < 0.99,
+      opacity: faceOpacity,
+      side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    });
+    surfaceMesh = new THREE.Mesh(geo, mat);
+    rootGroup.add(surfaceMesh);
+
+    // Unique edges wireframe
+    const edgeSet = new Set();
+    const edgePos = [];
+    for (const [a, b, c] of faces) {
+      for (const [u, v] of [[a,b],[b,c],[c,a]]) {
+        const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+        if (!edgeSet.has(key)) {
+          edgeSet.add(key);
+          edgePos.push(...coords[u], ...coords[v]);
+        }
+      }
+    }
+    const eGeo = new THREE.BufferGeometry();
+    eGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
+    edgeLines = new THREE.LineSegments(eGeo, new THREE.LineBasicMaterial({
+      color: 0xe2e8f0, transparent: true, opacity: 0.36
+    }));
+    edgeLines.visible = showEdges;
+    rootGroup.add(edgeLines);
+
+    // Deleted port seams (glowing triangle loops)
+    if (surf.ports && surf.ports.length) {
+      const pPos = [];
+      for (const [a, b, c] of surf.ports) {
+        pPos.push(...coords[a], ...coords[b], ...coords[b], ...coords[c], ...coords[c], ...coords[a]);
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+      portLines = new THREE.LineSegments(pGeo, new THREE.LineBasicMaterial({
+        color: 0x22d3ee, transparent: true, opacity: 0.95
+      }));
+      portLines.visible = showPorts;
+      rootGroup.add(portLines);
+    }
+
+    // Hub star highlight (degree-14 K4-e hub on Diamond, or port vertices on Dimer)
+    if (surf.hubVertices && surf.hubVertices.length) {
+      const h0 = surf.hubVertices[0];
+      const starPos = [];
+      for (const nb of surf.links[h0]) {
+        starPos.push(...coords[h0], ...coords[nb]);
+      }
+      const sGeo = new THREE.BufferGeometry();
+      sGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+      const sLine = new THREE.LineSegments(sGeo, new THREE.LineBasicMaterial({ color: 0xfacc15 }));
+      hubGroup.add(sLine);
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.115, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.42 })
+      );
+      halo.position.set(...coords[h0]);
+      hubGroup.add(halo);
+    }
+    hubGroup.visible = showHub;
+
+    // Vertex spheres (colored & sized by Banchoff role in updateBanchoffUI)
+    const sphGeo = new THREE.SphereGeometry(1, 16, 16);
+    for (let v = 0; v < coords.length; v++) {
+      const m = new THREE.Mesh(sphGeo, new THREE.MeshStandardMaterial({
+        color: 0x94a3b8, emissive: 0x000000, roughness: 0.3, metalness: 0.1
+      }));
+      m.position.set(...coords[v]);
+      m.userData = { v };
+      vertexGroup.add(m);
+    }
+
+    updateBanchoffAndSlice();
+  }
+
+  // Update vertex positions in-place during morph or squeeze (fast!)
+  function updateVertexPositionsInPlace(surf, coords) {
+    if (!surfaceMesh) { rebuildGeometry(surf, coords); return; }
+    const faces = surf.faces;
+    const posAttr = surfaceMesh.geometry.getAttribute('position');
+    for (let fi = 0; fi < faces.length; fi++) {
+      const [a, b, c] = faces[fi];
+      const verts = [a, b, c];
+      for (let k = 0; k < 3; k++) {
+        const p = coords[verts[k]];
+        posAttr.setXYZ(fi*3 + k, p[0], p[1], p[2]);
+      }
+    }
+    posAttr.needsUpdate = true;
+    surfaceMesh.geometry.computeVertexNormals();
+
+    if (edgeLines) {
+      const edgeSet = new Set();
+      const posE = edgeLines.geometry.getAttribute('position');
+      let idx = 0;
+      for (const [a, b, c] of faces) {
+        for (const [u, v] of [[a,b],[b,c],[c,a]]) {
+          const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+          if (!edgeSet.has(key)) {
+            edgeSet.add(key);
+            posE.setXYZ(idx++, coords[u][0], coords[u][1], coords[u][2]);
+            posE.setXYZ(idx++, coords[v][0], coords[v][1], coords[v][2]);
+          }
+        }
+      }
+      posE.needsUpdate = true;
+    }
+
+    if (portLines && surf.ports && surf.ports.length) {
+      const posP = portLines.geometry.getAttribute('position');
+      let idx = 0;
+      for (const [a, b, c] of surf.ports) {
+        for (const [u, v] of [[a,b],[b,c],[c,a]]) {
+          posP.setXYZ(idx++, coords[u][0], coords[u][1], coords[u][2]);
+          posP.setXYZ(idx++, coords[v][0], coords[v][1], coords[v][2]);
+        }
+      }
+      posP.needsUpdate = true;
+    }
+
+    for (let v = 0; v < vertexGroup.children.length; v++) {
+      vertexGroup.children[v].position.set(...coords[v]);
+    }
+    if (hubGroup.children.length && surf.hubVertices && surf.hubVertices.length) {
+      const h0 = surf.hubVertices[0];
+      const posH = hubGroup.children[0].geometry.getAttribute('position');
+      let idx = 0;
+      for (const nb of surf.links[h0]) {
+        posH.setXYZ(idx++, coords[h0][0], coords[h0][1], coords[h0][2]);
+        posH.setXYZ(idx++, coords[nb][0], coords[nb][1], coords[nb][2]);
+      }
+      posH.needsUpdate = true;
+      hubGroup.children[1].position.set(...coords[h0]);
+    }
+    updateBanchoffAndSlice();
+  }
+
+  // --- Banchoff Analysis + Slicing Plane + Contour ---
+  let cachedRange = { hMin: -1, hMax: 1, excess: 0 };
+
+  function updateBanchoffAndSlice() {
+    const surf = SURFACE_MAP[currentId];
+    if (!surf || !dispCoords) return;
+
+    const evalRes = evaluateBanchoff(dispCoords, surf.links, heightDir);
+    const { total, rows, hMin, hMax } = evalRes;
+    const minNeeded = surf.tightMin;
+    const excess = total - minNeeded;
+    cachedRange = { hMin, hMax, excess };
+
+    // HUD badge
+    document.getElementById('hud-crit').innerHTML =
+      `${total} <span style="font-size:12px;color:var(--muted);font-weight:500;">/ min ${minNeeded}</span>`;
+    const badge = document.getElementById('hud-badge');
+    if (excess <= 0) {
+      badge.textContent = 'Tight';
+      badge.className = 'crit-badge badge-tight';
+    } else if (excess === 2) {
+      badge.textContent = `Non-Tight (+${excess})`;
+      badge.className = 'crit-badge badge-warn';
+    } else {
+      badge.textContent = `Non-Tight (+${excess})`;
+      badge.className = 'crit-badge badge-bad';
+    }
+
+    // Color & size vertex spheres by Banchoff role
+    for (let v = 0; v < rows.length; v++) {
+      const r = rows[v];
+      const m = vertexGroup.children[v];
+      if (!m) continue;
+      const isHover = (v === hoveredVertex);
+      let col = 0x64748b, em = 0x000000, rad = 0.038;
+      if (r.role === 'max' || r.role === 'min') {
+        col = 0x34d399; em = 0x065f46; rad = 0.068;
+      } else if (r.role === 'sad') {
+        col = 0xf59e0b; em = 0x78350f; rad = 0.058;
+      } else if (r.role === 'hi') {
+        col = 0xf43f5e; em = 0x9f1239; rad = 0.076;
+      }
+      if (isHover) { col = 0xffffff; em = 0x38bdf8; rad *= 1.45; }
+      m.material.color.setHex(col);
+      m.material.emissive.setHex(em);
+      m.scale.setScalar(rad);
+    }
+
+    // Update vertex table (only when direction/surface/hover changes, never during plane sweep!)
+    const tbody = document.getElementById('vtable-body');
+    const sortedRows = [...rows].sort((a, b) => b.h - a.h);
+    let htmlRows = '';
+    for (const r of sortedRows) {
+      const cls = r.role === 'max' || r.role === 'min' ? 'role-ext'
+                : r.role === 'reg' ? 'role-reg'
+                : r.role === 'sad' ? 'role-sad' : 'role-hi';
+      const lbl = r.role === 'max' ? 'max' : r.role === 'min' ? 'min'
+                : r.role === 'reg' ? 'reg' : r.role === 'sad' ? 'saddle' : `saddle×${r.mu}`;
+      const isHub = surf.hubVertices && surf.hubVertices.includes(r.v);
+      htmlRows += `<tr data-v="${r.v}">
+        <td style="font-weight:700;color:${isHub ? '#facc15' : '#e2e8f0'}">v${r.v}${isHub ? '★' : ''}</td>
+        <td>${r.deg}</td>
+        <td>${r.h.toFixed(2)}</td>
+        <td>${r.k}</td>
+        <td style="font-weight:700;color:${r.mu > 0 ? '#f8fafc' : '#64748b'}">${r.mu}</td>
+        <td><span class="role-pill ${cls}">${lbl}</span></td>
+      </tr>`;
+    }
+    tbody.innerHTML = htmlRows;
+
+    // Hover link cycle highlight
+    if (hoverLinkLine) { rootGroup.remove(hoverLinkLine); disposeObj(hoverLinkLine); hoverLinkLine = null; }
+    if (hoveredVertex >= 0 && hoveredVertex < surf.links.length) {
+      const cyc = surf.links[hoveredVertex];
+      const lp = [];
+      for (let i = 0; i < cyc.length; i++) {
+        lp.push(...dispCoords[cyc[i]], ...dispCoords[cyc[(i+1)%cyc.length]]);
+      }
+      const lGeo = new THREE.BufferGeometry();
+      lGeo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+      hoverLinkLine = new THREE.LineSegments(lGeo, new THREE.LineBasicMaterial({ color: 0xffffff }));
+      rootGroup.add(hoverLinkLine);
+    }
+
+    document.getElementById('sphere-dir').textContent =
+      `u = (${heightDir[0].toFixed(2)}, ${heightDir[1].toFixed(2)}, ${heightDir[2].toFixed(2)})`;
+
+    updateSliceOnly();
+    drawSphereMap();
+  }
+
+  function updateSliceOnly() {
+    const surf = SURFACE_MAP[currentId];
+    if (!surf || !dispCoords) return;
+    const { hMin, hMax, excess } = cachedRange;
+    const span = (hMax - hMin) || 1;
+    const hVal = hMin + sliceFrac * span;
+    document.getElementById('slice-val').textContent = `h = ${hVal.toFixed(2)}`;
+
+    sliceGroup.visible = showPlane;
+    const uVec = new THREE.Vector3(...heightDir);
+    sliceDisk.position.copy(uVec).multiplyScalar(hVal);
+    sliceRim.position.copy(sliceDisk.position);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), uVec);
+    sliceDisk.quaternion.copy(q);
+    sliceRim.quaternion.copy(q);
+    sliceArrow.position.copy(sliceDisk.position);
+    sliceArrow.setDirection(uVec);
+
+    const planeHex = excess > 2 ? 0xf43f5e : (excess > 0 ? 0xf59e0b : 0x38bdf8);
+    sliceDisk.material.color.setHex(planeHex);
+    sliceRim.material.color.setHex(planeHex);
+    sliceArrow.setColor(new THREE.Color(planeHex));
+
+    if (contourLines) { sliceGroup.remove(contourLines); disposeObj(contourLines); contourLines = null; }
+    if (showPlane) {
+      const segs = [];
+      const hs = dispCoords.map(p => dot3(heightDir, p) - hVal);
+      for (const [a, b, c] of surf.faces) {
+        const tri = [a, b, c];
+        const pts = [];
+        for (let k = 0; k < 3; k++) {
+          const i = tri[k], j = tri[(k+1)%3];
+          const hi = hs[i], hj = hs[j];
+          if ((hi <= 0 && hj > 0) || (hj <= 0 && hi > 0)) {
+            const t = hi / (hi - hj);
+            const pi = dispCoords[i], pj = dispCoords[j];
+            pts.push([
+              pi[0] + t * (pj[0] - pi[0]),
+              pi[1] + t * (pj[1] - pi[1]),
+              pi[2] + t * (pj[2] - pi[2]),
+            ]);
+          }
+        }
+        if (pts.length === 2) segs.push(...pts[0], ...pts[1]);
+      }
+      if (segs.length) {
+        const cGeo = new THREE.BufferGeometry();
+        cGeo.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
+        contourLines = new THREE.LineSegments(cGeo, new THREE.LineBasicMaterial({
+          color: excess > 0 ? 0xfda4af : 0x7dd3fc
+        }));
+        sliceGroup.add(contourLines);
+      }
+    }
+  }
+
+  // --- S² Spherical Cell Map ---
+  const spCanvas = document.getElementById('sphere-canvas');
+  const spCtx = spCanvas.getContext('2d');
+
+  function recomputeSphereSamples() {
+    const surf = SURFACE_MAP[currentId];
+    if (!surf || !dispCoords) return;
+
+    // Distinct edge directions for great circles
+    const eSet = new Set();
+    sphereEdges = [];
+    for (const [a, b, c] of surf.faces) {
+      for (const [u, v] of [[a,b],[b,c],[c,a]]) {
+        const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+        if (!eSet.has(key)) {
+          eSet.add(key);
+          sphereEdges.push(normalize3(sub3(dispCoords[v], dispCoords[u])));
+        }
+      }
+    }
+
+    // Fast Banchoff count across 2,200 Fibonacci directions
+    sphereSamples = [];
+    let violCount = 0;
+    const minC = surf.tightMin;
+    const links = surf.links;
+    const nV = dispCoords.length;
+    const hBuf = new Float64Array(nV);
+
+    for (let di = 0; di < FIB_N; di++) {
+      const u = FIB_DIRS[di];
+      const ux = u[0], uy = u[1], uz = u[2];
+      for (let v = 0; v < nV; v++) {
+        const p = dispCoords[v];
+        hBuf[v] = ux*p[0] + uy*p[1] + uz*p[2];
+      }
+      let tot = 0;
+      for (let v = 0; v < nV; v++) {
+        const cyc = links[v];
+        const hv = hBuf[v];
+        const len = cyc.length;
+        let ch = 0;
+        let prev = hBuf[cyc[len - 1]] >= hv ? 1 : -1;
+        for (let i = 0; i < len; i++) {
+          const cur = hBuf[cyc[i]] >= hv ? 1 : -1;
+          if (cur !== prev) ch++;
+          prev = cur;
+        }
+        tot += (ch === 0) ? 1 : (ch >> 1) - 1;
+      }
+      if (tot > minC) violCount++;
+      sphereSamples.push({ dir: u, crit: tot });
+    }
+    sphereViolPct = (violCount / FIB_N) * 100;
+    document.getElementById('sphere-viol-pct').textContent =
+      sphereViolPct > 0 ? `${sphereViolPct.toFixed(1)}% non-tight` : '0.0% (all tight)';
+    document.getElementById('sphere-viol-pct').style.color =
+      sphereViolPct > 0 ? '#fb7185' : '#34d399';
+
+    drawSphereMap();
+  }
+
+  function getSphereBasis() {
+    // Align mini-sphere view with main 3D camera so clicking matches what you see!
+    const fwd = new THREE.Vector3().subVectors(camPan, camera.position).normalize();
+    const viewDir = [-fwd.x, -fwd.y, -fwd.z]; // vector pointing toward viewer
+    const up0 = [0, 1, 0];
+    let right = cross3(up0, viewDir);
+    if (Math.hypot(...right) < 1e-4) right = [1, 0, 0];
+    else right = normalize3(right);
+    const up = normalize3(cross3(viewDir, right));
+    return { viewDir, right, up };
+  }
+
+  function drawSphereMap() {
+    const surf = SURFACE_MAP[currentId];
+    if (!surf) return;
+    const W = spCanvas.width, H = spCanvas.height;
+    const cx = W/2, cy = H/2, R = W * 0.45;
+    spCtx.clearRect(0, 0, W, H);
+
+    // Dark globe disc
+    const grad = spCtx.createRadialGradient(cx - R*0.28, cy - R*0.28, R*0.1, cx, cy, R);
+    grad.addColorStop(0, '#162033');
+    grad.addColorStop(1, '#090d16');
+    spCtx.beginPath();
+    spCtx.arc(cx, cy, R, 0, Math.PI*2);
+    spCtx.fillStyle = grad;
+    spCtx.fill();
+    spCtx.strokeStyle = 'rgba(148,163,184,0.32)';
+    spCtx.lineWidth = 2;
+    spCtx.stroke();
+
+    const { viewDir, right, up } = getSphereBasis();
+    const minC = surf.tightMin;
+
+    // Draw faint edge-orthogonal great circles (subset up to 45 for clarity)
+    spCtx.save();
+    spCtx.beginPath(); spCtx.arc(cx, cy, R-1, 0, Math.PI*2); spCtx.clip();
+    spCtx.strokeStyle = 'rgba(148,163,184,0.10)';
+    spCtx.lineWidth = 1;
+    const maxCircles = Math.min(sphereEdges.length, 48);
+    for (let ei = 0; ei < maxCircles; ei++) {
+      const n = sphereEdges[ei];
+      // Orthonormal basis in plane orthogonal to n
+      let b1 = Math.abs(n[0]) < 0.8 ? cross3(n, [1,0,0]) : cross3(n, [0,1,0]);
+      b1 = normalize3(b1);
+      const b2 = cross3(n, b1);
+      spCtx.beginPath();
+      let started = false;
+      for (let k = 0; k <= 40; k++) {
+        const ang = (k / 40) * Math.PI * 2;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const p = [b1[0]*ca + b2[0]*sa, b1[1]*ca + b2[1]*sa, b1[2]*ca + b2[2]*sa];
+        const z = dot3(p, viewDir);
+        if (z >= -0.02) {
+          const sx = cx + dot3(p, right) * R;
+          const sy = cy - dot3(p, up) * R;
+          if (!started) { spCtx.moveTo(sx, sy); started = true; }
+          else spCtx.lineTo(sx, sy);
+        } else {
+          started = false;
+        }
+      }
+      spCtx.stroke();
+    }
+
+    // Plot sampled cells on front hemisphere (violating cells painted on top!)
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < sphereSamples.length; i++) {
+        const s = sphereSamples[i];
+        const isViol = s.crit > minC;
+        if ((pass === 0 && isViol) || (pass === 1 && !isViol)) continue;
+        const z = dot3(s.dir, viewDir);
+        if (z < 0) continue;
+        const sx = cx + dot3(s.dir, right) * R;
+        const sy = cy - dot3(s.dir, up) * R;
+        if (!isViol) {
+          spCtx.fillStyle = `rgba(20, 184, 166, ${(0.22 + 0.35*z).toFixed(2)})`;
+          spCtx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+        } else {
+          const exc = s.crit - minC;
+          spCtx.fillStyle = exc >= 4 ? '#f43f5e' : '#f59e0b';
+          spCtx.beginPath();
+          spCtx.arc(sx, sy, exc >= 4 ? 4.2 : 3.2, 0, Math.PI*2);
+          spCtx.fill();
+        }
+      }
+    }
+
+    // Current height direction marker (u and antipodal -u)
+    const uz = dot3(heightDir, viewDir);
+    const ux = cx + dot3(heightDir, right) * R;
+    const uy = cy - dot3(heightDir, up) * R;
+    if (uz >= 0) {
+      spCtx.strokeStyle = '#ffffff';
+      spCtx.lineWidth = 2.4;
+      spCtx.beginPath(); spCtx.arc(ux, uy, 8.5, 0, Math.PI*2); spCtx.stroke();
+      spCtx.fillStyle = '#38bdf8';
+      spCtx.beginPath(); spCtx.arc(ux, uy, 3.8, 0, Math.PI*2); spCtx.fill();
+    } else {
+      // Antipodal marker (dashed ring on front hemisphere showing -u)
+      const ax = cx - dot3(heightDir, right) * R;
+      const ay = cy + dot3(heightDir, up) * R;
+      spCtx.setLineDash([4, 3]);
+      spCtx.strokeStyle = 'rgba(255,255,255,0.75)';
+      spCtx.lineWidth = 2;
+      spCtx.beginPath(); spCtx.arc(ax, ay, 8, 0, Math.PI*2); spCtx.stroke();
+      spCtx.setLineDash([]);
+    }
+    spCtx.restore();
+  }
+
+  // Dragging on the S² sphere canvas aims u directly
+  let draggingSphere = false;
+  function aimFromSphereEvent(e) {
+    const rect = spCanvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width - 0.5) / 0.45;
+    const y = -((e.clientY - rect.top) / rect.height - 0.5) / 0.45;
+    const r2 = x*x + y*y;
+    let nx = x, ny = y, nz = 0;
+    if (r2 >= 1) {
+      const l = Math.sqrt(r2); nx /= l; ny /= l; nz = 0.01;
+    } else {
+      nz = Math.sqrt(1 - r2);
+    }
+    const { viewDir, right, up } = getSphereBasis();
+    heightDir = normalize3([
+      nx*right[0] + ny*up[0] + nz*viewDir[0],
+      nx*right[1] + ny*up[1] + nz*viewDir[1],
+      nx*right[2] + ny*up[2] + nz*viewDir[2],
+    ]);
+    updateBanchoffAndSlice();
+  }
+  spCanvas.addEventListener('pointerdown', (e) => {
+    draggingSphere = true; spCanvas.setPointerCapture(e.pointerId); aimFromSphereEvent(e);
+  });
+  spCanvas.addEventListener('pointermove', (e) => { if (draggingSphere) aimFromSphereEvent(e); });
+  spCanvas.addEventListener('pointerup', () => { draggingSphere = false; });
+
+  // --- Load Surface & UI Wiring ---
+  function loadSurface(id, options = {}) {
+    const surf = SURFACE_MAP[id];
+    if (!surf) return;
+    currentId = id;
+    hoveredVertex = -1;
+
+    if (surf.hasSqueeze) {
+      squeezeAlpha = options.alpha !== undefined ? options.alpha : surf.squeezeDefault;
+      currentCoords = computeDimerCoords(squeezeAlpha);
+      document.getElementById('squeeze-box').style.display = 'block';
+      document.getElementById('squeeze-slider').value = Math.sqrt(squeezeAlpha / 0.30);
+      document.getElementById('squeeze-val').textContent = `α = ${squeezeAlpha.toFixed(4)}`;
+    } else {
+      currentCoords = surf.coords.map(p => [...p]);
+      document.getElementById('squeeze-box').style.display = 'none';
+    }
+
+    const norm = surf.hasSqueeze ? normalizeCoords(computeDimerCoords(0.015)) : normalizeCoords(currentCoords);
+    if (surf.hasSqueeze) {
+      norm.coords = currentCoords.map(p => [
+        (p[0] - norm.center[0]) * norm.scale,
+        (p[1] - norm.center[1]) * norm.scale,
+        (p[2] - norm.center[2]) * norm.scale,
+      ]);
+    }
+    normCenter = norm.center;
+    normScale = norm.scale;
+    dispCoords = norm.coords;
+
+    if (!options.keepDir && surf.witnesses && surf.witnesses.length) {
+      heightDir = normalize3(surf.witnesses[0].dir);
+    }
+
+    // Update headers & stats
+    document.getElementById('hud-title').textContent = surf.name;
+    document.getElementById('hud-sub').textContent = surf.subtitle;
+    document.getElementById('st-v').textContent = surf.V;
+    document.getElementById('st-e').textContent = surf.E;
+    document.getElementById('st-f').textContent = surf.F;
+    document.getElementById('st-g').textContent = surf.genus;
+
+    document.getElementById('cert-summary').innerHTML =
+      `<div><strong>${surf.cellSummary}</strong></div>` +
+      `<div style="margin-top:3px;color:var(--muted);">${surf.coordNote} · χ = ${surf.chi}, ρ = ${surf.rho}</div>` +
+      `<div style="margin-top:4px;">${surf.hubNote}</div>`;
+
+    // Torus copy legend
+    const legEl = document.getElementById('torus-legend');
+    let legHtml = '';
+    for (let t = 0; t < surf.tori; t++) {
+      legHtml += `<span class="torus-chip"><span class="swatch" style="background:${TORUS_HEX[t]}"></span>Torus T${t}</span>`;
+    }
+    legEl.innerHTML = legHtml;
+
+    // Pair morph button
+    const pairWrap = document.getElementById('pair-morph-wrap');
+    const pairBtn = document.getElementById('btn-pair-morph');
+    if (surf.pairId) {
+      const peer = SURFACE_MAP[surf.pairId];
+      pairWrap.style.display = 'block';
+      pairBtn.textContent = `Morph to ${peer.tight ? 'Tight' : 'Non-Tight'} Realization (Same Triangulation)`;
+      pairBtn.className = peer.tight ? 'btn active-toggle' : 'btn danger';
+    } else {
+      pairWrap.style.display = 'none';
+    }
+
+    // Hub button availability
+    const hubBtn = document.getElementById('btn-hub');
+    hubBtn.disabled = !(surf.hubVertices && surf.hubVertices.length);
+    hubBtn.style.opacity = hubBtn.disabled ? '0.4' : '1';
+    if (hubBtn.disabled) showHub = false;
+
+    // Witness buttons
+    const wList = document.getElementById('witness-list');
+    wList.innerHTML = '';
+    surf.witnesses.forEach((w, idx) => {
+      const b = document.createElement('button');
+      const isViol = w.crit > surf.tightMin || (surf.hasSqueeze && idx === 0);
+      b.className = 'witness-btn' + (w.crit > surf.tightMin ? ' is-viol' : '');
+      b.innerHTML = `<span>${w.label}</span><span style="font-family:var(--mono);font-weight:700;color:${w.crit > surf.tightMin ? '#fb7185' : '#34d399'}">${w.crit}</span>`;
+      b.addEventListener('click', () => {
+        heightDir = normalize3(w.dir);
+        updateBanchoffAndSlice();
+      });
+      wList.appendChild(b);
+    });
+
+    // Update active card in selector
+    document.querySelectorAll('.surf-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.id === id);
+    });
+
+    rebuildGeometry(surf, dispCoords);
+    recomputeSphereSamples();
+    syncToggleBtns();
+  }
+
+  function startPairMorph() {
+    const surf = SURFACE_MAP[currentId];
+    if (!surf || !surf.pairId) return;
+    const peer = SURFACE_MAP[surf.pairId];
+    const fromN = dispCoords.map(p => [...p]);
+    const toN = normalizeCoords(peer.coords).coords;
+    morphState = {
+      fromCoords: fromN,
+      toCoords: toN,
+      t: 0,
+      duration: 0.75,
+      targetId: peer.id
+    };
+  }
+
+  // Build Surface Selector Grid
+  const grid = document.getElementById('surface-grid');
+  SURFACES.forEach(s => {
+    const btn = document.createElement('button');
+    btn.className = 'surf-btn';
+    btn.dataset.id = s.id;
+    btn.innerHTML = `
+      <div class="surf-btn-top">
+        <span class="surf-btn-name">${s.shortName}</span>
+        <span class="mini-tag ${s.tight ? 'tag-t' : 'tag-n'}">${s.tight ? 'Tight' : 'Non'}</span>
+      </div>
+      <div class="surf-btn-meta">V=${s.V} · F=${s.F} · g=${s.genus}</div>
+    `;
+    btn.addEventListener('click', () => loadSurface(s.id));
+    grid.appendChild(btn);
+  });
+
+  // Wire Controls
+  function syncToggleBtns() {
+    document.getElementById('btn-slice-play').textContent = slicePlaying ? 'Pause Sweep' : 'Play Sweep';
+    document.getElementById('btn-slice-play').className = slicePlaying ? 'btn active-toggle' : 'btn';
+    document.getElementById('btn-slice-toggle').textContent = showPlane ? 'Plane: ON' : 'Plane: OFF';
+    document.getElementById('btn-slice-toggle').className = showPlane ? 'btn active-toggle' : 'btn';
+    document.getElementById('btn-edges').className = showEdges ? 'btn active-toggle' : 'btn';
+    document.getElementById('btn-ports').className = showPorts ? 'btn active-toggle' : 'btn';
+    document.getElementById('btn-hub').className = showHub ? 'btn active-toggle' : 'btn';
+    document.getElementById('btn-autorot').className = autoRotate ? 'btn active-toggle' : 'btn';
+  }
+
+  document.getElementById('btn-pair-morph').addEventListener('click', startPairMorph);
+  document.getElementById('btn-slice-play').addEventListener('click', () => { slicePlaying = !slicePlaying; syncToggleBtns(); });
+  document.getElementById('btn-slice-toggle').addEventListener('click', () => { showPlane = !showPlane; updateBanchoffAndSlice(); syncToggleBtns(); });
+  document.getElementById('btn-rand-dir').addEventListener('click', () => {
+    // Gaussian random unit vector
+    const g = () => {
+      let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    };
+    heightDir = normalize3([g(), g(), g()]);
+    updateBanchoffAndSlice();
+  });
+
+  document.getElementById('slice-slider').addEventListener('input', (e) => {
+    slicePlaying = false;
+    sliceFrac = parseFloat(e.target.value);
+    updateSliceOnly();
+    syncToggleBtns();
+  });
+
+  document.getElementById('opacity-slider').addEventListener('input', (e) => {
+    faceOpacity = parseFloat(e.target.value);
+    document.getElementById('opacity-val').textContent = faceOpacity.toFixed(2);
+    if (surfaceMesh) {
+      surfaceMesh.material.opacity = faceOpacity;
+      surfaceMesh.material.transparent = faceOpacity < 0.99;
+      surfaceMesh.material.needsUpdate = true;
+    }
+  });
+
+  document.getElementById('color-mode-seg').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    colorMode = btn.dataset.mode;
+    document.querySelectorAll('#color-mode-seg button').forEach(b => b.classList.toggle('active', b === btn));
+    rebuildGeometry(SURFACE_MAP[currentId], dispCoords);
+  });
+
+  document.getElementById('btn-edges').addEventListener('click', () => {
+    showEdges = !showEdges; if (edgeLines) edgeLines.visible = showEdges; syncToggleBtns();
+  });
+  document.getElementById('btn-ports').addEventListener('click', () => {
+    showPorts = !showPorts; if (portLines) portLines.visible = showPorts; syncToggleBtns();
+  });
+  document.getElementById('btn-hub').addEventListener('click', () => {
+    showHub = !showHub; hubGroup.visible = showHub; syncToggleBtns();
+  });
+  document.getElementById('btn-autorot').addEventListener('click', () => {
+    autoRotate = !autoRotate; syncToggleBtns();
+  });
+
+  // Squeeze slider (quadratic mapping for fine control near alpha = 0..0.02!)
+  function applySqueeze(alpha) {
+    squeezeAlpha = Math.max(0, Math.min(0.30, alpha));
+    document.getElementById('squeeze-val').textContent = `α = ${squeezeAlpha.toFixed(4)}`;
+    document.getElementById('squeeze-slider').value = Math.sqrt(squeezeAlpha / 0.30);
+    currentCoords = computeDimerCoords(squeezeAlpha);
+    // Keep Lee torus fixed in frame using the tight normalization so you watch Y physically squeeze!
+    dispCoords = currentCoords.map(p => [
+      (p[0] - normCenter[0]) * normScale,
+      (p[1] - normCenter[1]) * normScale,
+      (p[2] - normCenter[2]) * normScale,
+    ]);
+    updateVertexPositionsInPlace(SURFACE_MAP[currentId], dispCoords);
+    recomputeSphereSamples();
+  }
+  document.getElementById('squeeze-slider').addEventListener('input', (e) => {
+    const s = parseFloat(e.target.value);
+    applySqueeze(0.30 * s * s);
+  });
+  document.getElementById('sq-zero').addEventListener('click', () => {
+    heightDir = normalize3(SURFACE_MAP['dimer_stacked'].witnesses[0].dir);
+    applySqueeze(0.0);
+  });
+  document.getElementById('sq-mid').addEventListener('click', () => {
+    heightDir = normalize3(SURFACE_MAP['dimer_stacked'].witnesses[0].dir);
+    applySqueeze(0.002);
+  });
+  document.getElementById('sq-tight').addEventListener('click', () => {
+    applySqueeze(0.30);
+  });
+
+  // Hover row in vertex table highlights vertex & its link cycle in 3D
+  const vtbody = document.getElementById('vtable-body');
+  vtbody.addEventListener('mouseover', (e) => {
+    const tr = e.target.closest('tr');
+    if (!tr) return;
+    const v = parseInt(tr.dataset.v, 10);
+    if (v !== hoveredVertex) { hoveredVertex = v; updateBanchoffAndSlice(); }
+  });
+  vtbody.addEventListener('mouseleave', () => {
+    if (hoveredVertex !== -1) { hoveredVertex = -1; updateBanchoffAndSlice(); }
+  });
+
+  // Sidebar collapse (for clean README screenshots/GIFs)
+  const sidebar = document.getElementById('sidebar');
+  const toggleBtn = document.getElementById('btn-toggle-panel');
+  function toggleSidebar() {
+    sidebar.classList.toggle('collapsed');
+    toggleBtn.textContent = sidebar.classList.contains('collapsed') ? 'Show Panel' : 'Hide Panel';
+    setTimeout(resize, 220);
+  }
+  toggleBtn.addEventListener('click', toggleSidebar);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'h' || e.key === 'H') toggleSidebar();
+    if (e.key === ' ') { e.preventDefault(); slicePlaying = !slicePlaying; syncToggleBtns(); }
+  });
+
+  // --- Exporters (STL, OBJ, JSON, PNG) ---
+  function triggerDownload(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  document.getElementById('btn-exp-stl').addEventListener('click', () => {
+    const surf = SURFACE_MAP[currentId];
+    // Scale cleanly to 80 mm max bounding box extent for 3D printing
+    const pts = currentCoords;
+    let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (const p of pts) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], p[k]); mx[k] = Math.max(mx[k], p[k]); }
+    const span = Math.max(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) || 1;
+    const sc = 80.0 / span;
+    const cx = (mn[0]+mx[0])/2, cy = (mn[1]+mx[1])/2, cz = mn[2];
+    const scaled = pts.map(p => [(p[0]-cx)*sc, (p[1]-cy)*sc, (p[2]-cz)*sc]);
+
+    let lines = [`solid ${surf.id}`];
+    for (const [a, b, c] of surf.faces) {
+      const p0 = scaled[a], p1 = scaled[b], p2 = scaled[c];
+      const n = normalize3(cross3(sub3(p1, p0), sub3(p2, p0)));
+      lines.push(`  facet normal ${n[0].toFixed(6)} ${n[1].toFixed(6)} ${n[2].toFixed(6)}`);
+      lines.push(`    outer loop`);
+      lines.push(`      vertex ${p0[0].toFixed(6)} ${p0[1].toFixed(6)} ${p0[2].toFixed(6)}`);
+      lines.push(`      vertex ${p1[0].toFixed(6)} ${p1[1].toFixed(6)} ${p1[2].toFixed(6)}`);
+      lines.push(`      vertex ${p2[0].toFixed(6)} ${p2[1].toFixed(6)} ${p2[2].toFixed(6)}`);
+      lines.push(`    endloop`);
+      lines.push(`  endfacet`);
+    }
+    lines.push(`endsolid ${surf.id}`);
+    const suffix = surf.hasSqueeze ? `_alpha${squeezeAlpha.toFixed(3)}` : '';
+    triggerDownload(`${surf.id}${suffix}_80mm.stl`, lines.join('\n'), 'model/stl');
+  });
+
+  document.getElementById('btn-exp-obj').addEventListener('click', () => {
+    const surf = SURFACE_MAP[currentId];
+    let lines = [
+      `# ${surf.name}`,
+      `# V=${surf.V} E=${surf.E} F=${surf.F} genus=${surf.genus} (${surf.coordNote})`,
+      `o ${surf.id}`
+    ];
+    for (const p of currentCoords) {
+      lines.push(`v ${p[0]} ${p[1]} ${p[2]}`);
+    }
+    for (const [a, b, c] of surf.faces) {
+      lines.push(`f ${a+1} ${b+1} ${c+1}`);
+    }
+    const suffix = surf.hasSqueeze ? `_alpha${squeezeAlpha.toFixed(3)}` : '';
+    triggerDownload(`${surf.id}${suffix}.obj`, lines.join('\n'), 'text/plain');
+  });
+
+  document.getElementById('btn-exp-json').addEventListener('click', () => {
+    const surf = SURFACE_MAP[currentId];
+    const payload = {
+      id: surf.id, name: surf.name, V: surf.V, E: surf.E, F: surf.F,
+      genus: surf.genus, chi: surf.chi, tight: surf.tight,
+      scale: surf.scale, coordNote: surf.coordNote,
+      alpha: surf.hasSqueeze ? squeezeAlpha : undefined,
+      coords: currentCoords, rawCoords: surf.rawCoords,
+      faces: surf.faces, faceTorus: surf.faceTorus, ports: surf.ports
+    };
+    triggerDownload(`${surf.id}.json`, JSON.stringify(payload, null, 2), 'application/json');
+  });
+
+  document.getElementById('btn-exp-png').addEventListener('click', () => {
+    renderer.render(scene, camera);
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `${currentId}_tightness.png`;
+    a.click();
+  });
+
+  // --- Animation Loop ---
+  let lastT = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+
+    if (autoRotate && !isDragging) {
+      targetTheta += dt * 0.28;
+    }
+
+    if (morphState) {
+      morphState.t += dt / morphState.duration;
+      const u = Math.min(1, morphState.t);
+      const ease = u < 0.5 ? 2*u*u : 1 - Math.pow(-2*u + 2, 2)/2;
+      dispCoords = morphState.fromCoords.map((p, i) => [
+        p[0] + (morphState.toCoords[i][0] - p[0]) * ease,
+        p[1] + (morphState.toCoords[i][1] - p[1]) * ease,
+        p[2] + (morphState.toCoords[i][2] - p[2]) * ease,
+      ]);
+      updateVertexPositionsInPlace(SURFACE_MAP[currentId], dispCoords);
+      if (u >= 1) {
+        const nextId = morphState.targetId;
+        morphState = null;
+        loadSurface(nextId, { keepDir: true });
+      }
+    } else if (slicePlaying && showPlane) {
+      sliceFrac += dt * 0.20 * sliceDirSign;
+      if (sliceFrac >= 0.96) { sliceFrac = 0.96; sliceDirSign = -1; }
+      if (sliceFrac <= 0.04) { sliceFrac = 0.04; sliceDirSign = 1; }
+      document.getElementById('slice-slider').value = sliceFrac;
+      updateSliceOnly();
+    }
+
+    updateCamera();
+    drawSphereMap();
+    renderer.render(scene, camera);
+  }
+
+  resize();
+  loadSurface('diamond_tight');
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
